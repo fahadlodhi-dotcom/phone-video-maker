@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phone Comparison Video Maker</title>
+<style>
+:root{--bg:#fff;--fg:#111;--card:#fff;--line:#e4e4e4;--ac:#111;--on:#fff;--mut:#6b6b6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--fg:#f2f2f2;--card:#111;--line:#2c2c2c;--ac:#f2f2f2;--on:#111;--mut:#9a9a9a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--fg:#f2f2f2;--card:#111;--line:#2c2c2c;--ac:#f2f2f2;--on:#111;--mut:#9a9a9a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;padding:32px 20px 48px;display:grid;gap:20px}
+h1{font-size:24px;line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:0}
+p{margin:0;color:var(--mut)}
+label{display:grid;gap:4px;font-weight:500;font-size:13px;color:var(--mut)}
+input,select,button{font:inherit;border-radius:10px}
+input[type=text],select{padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--fg);font-size:18px}
+input[type=text]:focus,select:focus{border-bottom-color:var(--fg)}
+input[type=file]{font-weight:400;font-size:13px}
+textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--fg);font:14px/1.5 system-ui,sans-serif;resize:vertical}
+details{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0;background:transparent}
+details label{margin-top:10px}
+summary{cursor:pointer;font-weight:600}
+button{border:0;padding:14px;background:var(--ac);color:var(--on);font-weight:600;cursor:pointer}
+button[data-c]{background:transparent;color:var(--fg);border:1px solid var(--line);padding:10px;font-weight:500}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#st{min-height:24px;font-size:14px}
+canvas,video{width:100%;max-width:360px;margin:0 auto;border-radius:12px;border:0;background:#eee;display:none}
+</style></head><body>
+<main>
+<h1>Phone comparison video banayein</h1>
+<p>Do phone ke naam likhein. Baqi kaam AI karega.</p>
+<label>Phone 1<input type="text" id="a" placeholder="Infinix Smart 20"></label>
+<label>Phone 2<input type="text" id="b" placeholder="TECNO Spark Go 3"></label>
+<label>Captions ki zaban<select id="l"><option>English</option><option>Roman Urdu</option><option>Hindi</option></select></label>
+<details><summary>Aur options (API key, handle, photos, logo)</summary>
+<label>Anthropic API key (sirf is phone mein save hoti hai)<input type="password" id="k" autocomplete="off" placeholder="sk-ant-..."></label>
+<label>Aap ka handle<input type="text" id="h" value="@techfarq"></label>
+<label>Phone 1 ki photo<input type="file" id="pa" accept="image/*"></label>
+<label>Phone 2 ki photo<input type="file" id="pb" accept="image/*"></label>
+<label>Apna logo (zaroori nahi)<input type="file" id="pm" accept="image/*"></label>
+</details>
+<details id="vo"><summary>Awaaz (voiceover)</summary>
+<p>1) Video banao dabayein, yahan script aa jayegi. 2) Script ElevenLabs mein daal kar awaaz banayein aur mp3 download karein. 3) mp3 neeche daal kar dobara Video banao dabayein. Page band na karein.</p>
+<label>Script (ElevenLabs mein paste karein)<textarea id="sc" rows="9" readonly></textarea></label>
+<button type="button" data-c="sc">Script copy karein</button>
+<label>Awaaz ka description (ElevenLabs Voice Design)<textarea id="vp" rows="4" readonly></textarea></label>
+<button type="button" data-c="vp">Description copy karein</button>
+<p>Ya yahan se browser ki awaaz mein live dekhein. Awaaz ke saath record karne ke liye phone ki screen recording (andar ki awaaz ke saath) istemal karein.</p>
+<label>Browser ki awaaz<select id="vsel"></select></label>
+<label>Raftaar<select id="rt"><option value=".9">Thori dheemi</option><option value="1" selected>Normal</option><option value="1.15">Tez</option></select></label>
+<button type="button" id="sp">Awaaz ke saath dekhein</button>
+<label>Awaaz ki file (mp3 ya wav)<input type="file" id="au" accept="audio/*"></label>
+</details>
+<button id="go">Video banao</button>
+<p id="st" role="status"></p>
+<canvas id="cv" width="720" height="1280"></canvas>
+<video id="pv" controls playsinline></video>
+<button id="dl" hidden>Video download karein</button>
+</main>
+<script>
+const $=i=>document.getElementById(i),cv=$('cv'),x=cv.getContext('2d',{alpha:false}),W=720,H=1280;
+const KEY='ptk';try{$('k').value=localStorage.getItem(KEY)||''}catch(_){}
+$('k').onchange=()=>{try{localStorage.setItem(KEY,$('k').value.trim())}catch(_){}};
+async function callAI(p){const k=$('k').value.trim();if(!k)throw {code:'nokey'};let r;
+ try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content:p}]})})}catch(_){throw {code:'net'}}
+ if(r.status===401||r.status===403)throw {code:'badkey'};if(r.status===429)throw {code:'rate_limited'};if(!r.ok)throw {code:'bad'};
+ const j=await r.json();return (j.content||[]).map(c=>c.text||'').join('')}
+function parseJ(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw {code:'bad'};try{return JSON.parse(t.slice(a,b+1))}catch(_){throw {code:'bad'}}}
+const SAMPLE=Object.assign(async p=>({text:await callAI(p)}),{json:async p=>parseJ(await callAI(p))});
+async function saveVideo({filename,data}){
+ const C=window.Capacitor;
+ if(C&&C.isNativePlatform&&C.isNativePlatform()){
+  const b64=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(data)});
+  const w=await C.Plugins.Filesystem.writeFile({path:filename,data:b64,directory:'CACHE'});
+  await C.Plugins.Share.share({title:filename,files:[w.uri],dialogTitle:'Video save ya share karein'});return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();a.remove()}
+const img={a:null,b:null,m:null};
+[['pa','a'],['pb','b'],['pm','m']].forEach(([i,k])=>{$(i).onchange=e=>{const f=e.target.files[0];if(!f)return;const m=new Image();m.onload=()=>img[k]=bake(m,k==='m'?96:620);m.src=URL.createObjectURL(f)}});
+let D,S,TOTAL,blob,ext,lastKey,lastD,CP,VL=[],auto={a:null,b:null},LC={};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const e=$(b.dataset.c);e.select();try{await navigator.clipboard.writeText(e.value)}catch(_){document.execCommand('copy')}b.textContent='Copy ho gaya'});
+const rr=(a,b,w,h,r)=>{x.beginPath();x.roundRect(a,b,w,h,r)};
+const FC={};const F=(s,mw,px,wt=800)=>{const k=s+'|'+mw+'|'+px+'|'+wt;if(!FC[k]){while(px>14){x.font=wt+' '+px+'px system-ui,sans-serif';if(x.measureText(s).width<=mw)break;px-=2}FC[k]=wt+' '+Math.max(px,14)+'px system-ui,sans-serif'}x.font=FC[k]};
+function bake(im,mx){const q=Math.min(1,mx/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*q));c.height=Math.max(1,Math.round(im.height*q));c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c}
+function wrap(t,mw){let l='',o=[];for(const s of String(t).split(' ')){const n=l?l+' '+s:s;if(x.measureText(n).width>mw&&l){o.push(l);l=s}else l=n}o.push(l);return o}
+function phone(cx,im,c){
+ if(im){const k=Math.min(280/im.width,230/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,cx-w/2,135+(230-h)/2,w,h);return}
+ rr(cx-62,140,124,220,22);x.fillStyle=c;x.fill();rr(cx-54,150,108,200,16);x.fillStyle='rgba(0,0,0,.4)';x.fill();
+ x.fillStyle='#fff';x.beginPath();x.arc(cx,162,4,0,7);x.fill()}
+function mascot(t){
+ if(img.m){const k=Math.min(360/img.m.width,300/img.m.height),w=img.m.width*k,h=img.m.height*k;x.drawImage(img.m,W/2-w/2,950+(300-h)/2,w,h);return}
+ const c=360;x.save();x.translate(0,Math.sin(t*5)*5);
+ x.fillStyle='#1f6bf0';rr(c-50,1130,100,105,28);x.fill();
+ x.strokeStyle='#222';x.lineWidth=8;x.lineCap='round';x.beginPath();x.moveTo(c-22,1235);x.lineTo(c-26,1258);x.moveTo(c+22,1235);x.lineTo(c+26,1258);x.stroke();
+ x.fillStyle='#1f6bf0';x.beginPath();x.ellipse(c-32,1266,24,10,0,0,7);x.ellipse(c+32,1266,24,10,0,0,7);x.fill();
+ x.fillStyle='#fff';x.beginPath();x.arc(c,1075,62,0,7);x.fill();x.strokeStyle='#ccd';x.lineWidth=3;x.stroke();
+ x.fillStyle='#1f6bf0';x.beginPath();x.arc(c,1065,62,Math.PI,0);x.fill();rr(c-6,1058,90,14,7);x.fill();
+ x.fillStyle='#fff';x.font='800 28px system-ui,sans-serif';x.fillText('TF',c,1035);
+ x.fillStyle='#222';x.beginPath();x.ellipse(c-20,1085,6,10,0,0,7);x.ellipse(c+20,1085,6,10,0,0,7);x.fill();
+ x.strokeStyle='#d22';x.lineWidth=5;x.beginPath();x.arc(c,1094,20,.15*Math.PI,.85*Math.PI);x.stroke();x.restore()}
+function drawOld(t){
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#e9e9e9');g.addColorStop(.5,'#fbfbfb');g.addColorStop(1,'#e4e4e4');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.textAlign='center';x.textBaseline='middle';x.fillStyle='#222';
+ F(D.h,500,24,700);x.fillText(D.h,W/2,42);
+ F(D.nameA,330,34);x.fillText(D.nameA,180,100);F(D.nameB,330,34);x.fillText(D.nameB,540,100);
+ phone(180,img.a,'#3a4fd8');phone(540,img.b,'#9aa0aa');
+ const s=S.find(s=>t>=s.t0&&t<s.t0+s.dur)||S[S.length-1],u=Math.min(.999,(t-s.t0)/s.dur),ci=Math.floor(u*s.caps.length);
+ x.fillStyle='#222';
+ if(!s.title){x.font='900 96px system-ui,sans-serif';x.fillText('VS',W/2,580)}
+ else{
+  F(s.title.toUpperCase(),620,48,900);x.fillText(s.title.toUpperCase(),W/2,405);
+  rr(44,440,632,310,28);x.fillStyle='rgba(255,255,255,.65)';x.fill();x.strokeStyle='#999';x.lineWidth=2;x.stroke();
+  x.beginPath();x.moveTo(360,440);x.lineTo(360,750);for(let i=1;i<5;i++){x.moveTo(44,440+i*62);x.lineTo(676,440+i*62)}x.strokeStyle='#c4c4c4';x.stroke();
+  const n=Math.min(s.rows.length,Math.floor(u*(s.rows.length+1)));
+  s.rows.slice(0,n).forEach((r,i)=>[0,1].forEach(k=>{
+   const tx=String(r[k]||'');if(!tx)return;F(tx,230,24,700);
+   const cx=k?518:202,cy=440+i*62+31;x.fillStyle='#222';x.fillText(tx,cx,cy);
+   if(r[2]==k+1){const e=cx+x.measureText(tx).width/2+10;rr(e,cy-12,24,24,6);x.fillStyle='#22c55e';x.fill();
+    x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.moveTo(e+6,cy);x.lineTo(e+11,cy+5);x.lineTo(e+19,cy-5);x.stroke()}}))}
+ x.fillStyle='#111';x.font='800 40px system-ui,sans-serif';
+ wrap(s.caps[ci]||'',620).slice(0,3).forEach((l,i)=>x.fillText(l,W/2,830+i*52));
+ mascot(t)}
+let sb=.5;
+const ease=v=>{v=Math.max(0,Math.min(1,v));return 1-Math.pow(1-v,3)};
+const rowT=(s,i)=>s.t0+.3+i*(s.dur*.75/Math.max(1,s.rows.length));
+function drawDark(t){
+ if(t<.05)sb=.5;
+ const C=['#38bdf8','#fbbf24'];
+ const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#0a0f24');g.addColorStop(1,'#241047');x.fillStyle=g;x.fillRect(0,0,W,H);
+ [[.25,.2,'#2563eb',0],[.8,.7,'#c026d3',2]].forEach(([px,py,c,ph])=>{const cx=W*px+Math.sin(t*.6+ph)*60,cy=H*py+Math.cos(t*.5+ph)*80,r=x.createRadialGradient(cx,cy,0,cx,cy,380);r.addColorStop(0,c+'55');r.addColorStop(1,c+'00');x.fillStyle=r;x.fillRect(0,0,W,H)});
+ const s=S.find(s=>t>=s.t0&&t<s.t0+s.dur)||S[S.length-1],lt=t-s.t0,u=Math.min(.999,lt/s.dur),n=s.caps.length,ci=Math.min(n-1,Math.floor(u*n)),intro=!s.title;
+ x.fillStyle=C[0];x.fillRect(0,0,W*Math.min(1,t/TOTAL),6);
+ x.textAlign='center';x.textBaseline='middle';
+ F(D.h,400,24,700);const hw=x.measureText(D.h).width+(img.m?70:50);rr(W/2-hw/2,24,hw,46,23);x.fillStyle='rgba(255,255,255,.1)';x.fill();x.fillStyle='#fff';x.fillText(D.h,W/2+(img.m?18:0),47);
+ if(img.m){x.save();x.beginPath();x.arc(W/2-hw/2+24,47,17,0,7);x.clip();x.drawImage(img.m,W/2-hw/2+7,30,34,34);x.restore()}
+ const fl=Math.sin(t*2)*8,sl=ease(t/.8);
+ [[0,D.nameA,img.a,'#2b4fd8',180],[1,D.nameB,img.b,'#9aa0aa',540]].forEach(([k,nm,im,col,cx])=>{
+  F(nm,320,34);x.fillStyle=C[k];x.fillText(nm,cx,105);
+  x.save();x.globalAlpha=sl;x.translate((k?1:-1)*(1-sl)*120,fl*(k?-1:1));phone(cx,im,col);x.restore()});
+ const vs=intro?2.4:1,vy=intro?600:250,pu=1+Math.sin(t*4)*.05;
+ x.save();x.translate(W/2,vy);x.scale(vs*pu,vs*pu);x.beginPath();x.arc(0,0,34,0,7);const vg=x.createLinearGradient(-34,-34,34,34);vg.addColorStop(0,'#a855f7');vg.addColorStop(1,'#ec4899');x.fillStyle=vg;x.fill();x.fillStyle='#fff';x.font='900 28px system-ui,sans-serif';x.fillText('VS',0,2);x.restore();
+ if(!intro){
+  const T=s.title.toUpperCase(),te=ease(lt/.5);F(T,560,40,900);const tw=x.measureText(T).width+70;
+  x.save();x.globalAlpha=te;x.translate(0,(1-te)*-24);rr(W/2-tw/2,392,tw,62,31);x.fillStyle='rgba(168,85,247,.28)';x.fill();x.strokeStyle='#c084fc';x.lineWidth=2;x.stroke();x.fillStyle='#fff';x.fillText(T,W/2,424);x.restore();
+  s.rows.forEach((r,i)=>{
+   const p=ease((t-rowT(s,i))/.5);if(p<=0)return;const y=478+i*90;
+   x.save();x.globalAlpha=p;
+   rr(44,y,632,78,22);x.fillStyle='rgba(255,255,255,.07)';x.fill();x.strokeStyle='rgba(255,255,255,.16)';x.lineWidth=2;x.stroke();
+   [0,1].forEach(k=>{const tx=String(r[k]||''),cx=(k?518:202)+(k?1:-1)*(1-p)*70,win=r[2]==k+1;
+    if(win){rr(k?366:50,y+6,304,66,17);x.fillStyle='rgba(34,197,94,.22)';x.fill();x.strokeStyle='#22c55e';x.lineWidth=2;x.stroke()}
+    if(!tx)return;F(tx,win?230:270,26,700);x.fillStyle='#fff';x.fillText(tx,cx,y+39);
+    if(win){const e=cx+x.measureText(tx).width/2+10;x.fillStyle='#22c55e';x.beginPath();x.arc(e+12,y+39,13,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.moveTo(e+6,y+39);x.lineTo(e+11,y+44);x.lineTo(e+19,y+34);x.stroke()}});
+   x.restore()})}
+ const ca=ease((u*n-ci)*6);
+ rr(44,985,632,170,30);x.fillStyle='rgba(255,255,255,.09)';x.fill();
+ x.save();x.globalAlpha=ca;x.translate(0,(1-ca)*18);x.fillStyle='#fff';x.font='800 40px system-ui,sans-serif';
+ const L=wrap(s.caps[ci]||'',580).slice(0,3);L.forEach((l,i)=>x.fillText(l,W/2,1070+(i-(L.length-1)/2)*52));x.restore();
+ let wa=0,wb=0;S.forEach(q=>{if(/final/i.test(q.title))return;q.rows.forEach((r,i)=>{if(t>=rowT(q,i)){if(r[2]==1)wa++;if(r[2]==2)wb++}})});
+ sb+=((wa+.5)/(wa+wb+1)-sb)*.12;
+ rr(44,1205,632,18,9);x.fillStyle=C[1];x.fill();rr(44,1205,Math.max(18,632*sb),18,9);x.fillStyle=C[0];x.fill();
+ x.font='800 30px system-ui,sans-serif';x.fillStyle=C[0];x.fillText(wa,70,1250);x.fillStyle=C[1];x.fillText(wb,650,1250);x.fillStyle='rgba(255,255,255,.6)';x.font='600 22px system-ui,sans-serif';x.fillText('Score',W/2,1250);
+}
+const PC=['#ff5a36','#1f7aff'],PD=['#c2310f','#0b55d6'];
+function draw(t){
+ const s=S.find(s=>t>=s.t0&&t<s.t0+s.dur)||S[S.length-1],si=S.indexOf(s),lt=t-s.t0,u=Math.min(.999,lt/s.dur),n=s.caps.length,ci=Math.min(n-1,Math.floor(u*n)),intro=!s.title,ia=img.a||auto.a,ib=img.b||auto.b;
+ x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillRect(0,0,W,H);
+ const m=W/2+Math.sin(t*.8)*14;
+ let g=x.createLinearGradient(0,0,0,440);g.addColorStop(0,PC[0]);g.addColorStop(1,'#ff9a5a');x.fillStyle=g;
+ x.beginPath();x.moveTo(0,0);x.lineTo(m+40,0);x.lineTo(m-40,440);x.lineTo(0,440);x.fill();
+ g=x.createLinearGradient(0,0,0,440);g.addColorStop(0,PC[1]);g.addColorStop(1,'#5ac8ff');x.fillStyle=g;
+ x.beginPath();x.moveTo(W,0);x.lineTo(m+40,0);x.lineTo(m-40,440);x.lineTo(W,440);x.fill();
+ F(D.h,400,22,700);const hw=x.measureText(D.h).width;x.fillStyle='#fff';x.fillText(D.h,W/2,34);
+ if(img.m){x.save();x.beginPath();x.arc(W/2-hw/2-22,34,15,0,7);x.clip();x.drawImage(img.m,W/2-hw/2-37,19,30,30);x.restore()}
+ const fl=Math.sin(t*2)*7,sl=ease(t/.8);
+ [[0,D.nameA,ia,180],[1,D.nameB,ib,540]].forEach(([k,nm,im,cx])=>{
+  F(nm,300,34);x.fillStyle='#fff';x.fillText(nm,cx,82);
+  x.save();x.globalAlpha=sl;x.translate((k?1:-1)*(1-sl)*140,fl*(k?-1:1));
+  if(im){const q=Math.min(300/im.width,290/im.height),w=im.width*q,h=im.height*q;x.drawImage(im,cx-w/2,112+(290-h)/2,w,h)}else phone(cx,null,k?'#0b4fd0':'#c93a1c');
+  x.restore()});
+ const pu=1+Math.sin(t*4)*.05;x.save();x.translate(m,215);x.scale(pu,pu);x.fillStyle='#fff';x.beginPath();x.arc(0,0,34,0,7);x.fill();x.shadowBlur=0;x.fillStyle='#111';x.font='900 26px system-ui,sans-serif';x.fillText('VS',0,2);x.restore();
+ const se=ease(t/.9),sy=400+(1-se)*700,ga=Math.max(0,(se-.7)/.3);
+ const sg=x.createLinearGradient(0,sy-26,0,sy);sg.addColorStop(0,'rgba(0,0,0,0)');sg.addColorStop(1,'rgba(0,0,0,.12)');x.fillStyle=sg;x.fillRect(0,sy-26,W,26);x.fillStyle='#fff';rr(0,sy,W,H-sy+60,44);x.fill();
+ if(intro){const T=D.nameA+' vs '+D.nameB;F(T,620,52,900);x.globalAlpha=ga;x.fillStyle='#111';x.fillText(T,W/2,600);x.globalAlpha=1}
+ else{
+  const te=ease(lt/.5);F(s.title,600,46,900);
+  x.save();x.globalAlpha=ga*te;x.textAlign='left';x.fillStyle='#111';x.fillText(s.title,44-(1-te)*40,456);
+  const bg=x.createLinearGradient(44,0,164,0);bg.addColorStop(0,PC[0]);bg.addColorStop(1,PC[1]);x.fillStyle=bg;rr(44,486,120*te,8,4);x.fill();x.restore();
+  s.rows.forEach((r,i)=>{const p=ease((t-rowT(s,i))/.45);if(p<=0)return;const y=520+i*84,cy=y+38,sc=.85+.15*p;
+   x.save();x.globalAlpha=p*ga;x.translate(W/2,cy);x.scale(sc,sc);x.translate(-W/2,-cy);
+   x.fillStyle='#eee';x.fillRect(44,y+76,632,2);
+   [0,1].forEach(k=>{const tx=String(r[k]||''),cx=k?530:190,win=r[2]==k+1;
+    if(win){rr(cx-150,y+8,300,60,30);x.fillStyle=PC[k]+'22';x.fill();x.fillStyle=PC[k];x.beginPath();x.arc(cx-120,cy,12,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.moveTo(cx-126,cy);x.lineTo(cx-121,cy+5);x.lineTo(cx-113,cy-5);x.stroke()}
+    if(!tx)return;F(tx,win?220:270,26,700);x.fillStyle=win?PD[k]:'#222';x.fillText(tx,win?cx+10:cx,cy)});
+   x.restore()})}
+ x.globalAlpha=ga;
+ x.font='800 42px system-ui,sans-serif';x.textAlign='left';
+ const ws=String(s.caps[ci]||'').split(' '),k2=Math.ceil(Math.min(1,(u*n-ci)*1.1)*ws.length),sp=x.measureText(' ').width,ck=si+'-'+ci+'-'+ws.length,ln=LC[ck]||(LC[ck]=[[]]);let lw=0;
+ if(!ln.d)ws.forEach((w,i)=>{const mw=x.measureText(w).width;if(lw+mw>620&&ln[ln.length-1].length){ln.push([]);lw=0}ln[ln.length-1].push([w,mw,i]);lw+=mw+sp});
+ ln.d=1;ln.slice(0,3).forEach((l,li)=>{let px=W/2-(l.reduce((a,q)=>a+q[1]+sp,0)-sp)/2;l.forEach(([w,mw,i])=>{x.fillStyle=i<k2?'#111':'#c9c9c9';x.fillText(w,px,1060+li*54);px+=mw+sp})});
+ x.textAlign='center';
+ S.forEach((q,i)=>{x.fillStyle=i<=si?PC[i%2]:'#ddd';x.beginPath();x.arc(W/2+(i-(S.length-1)/2)*22,1250,i===si?7:5,0,7);x.fill()});
+ x.globalAlpha=1}
+async function autoImg(name){
+ try{const sample=await Promise.resolve(SAMPLE);if(!sample)return null;
+  const r=await sample('Draw the phone "'+name+'" as a clean flat SVG illustration: the BACK on the left and the FRONT on the right, side by side, viewBox 0 0 400 420. Match the real phone colour, camera module layout, shape and bezels as best you know. Use only basic shapes and gradients, no text, no images, no scripts. Reply with the SVG code only.');
+  const mt=(r.text||'').match(/<svg[\s\S]*<\/svg>/i);if(!mt)return null;
+  const svg=mt[0].replace(/<script[\s\S]*?<\/script>|<foreignObject[\s\S]*?<\/foreignObject>|<image[^>]*>/gi,'').replace(/<svg[^>]*>/i,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 420" width="400" height="420">');
+  return await new Promise(res=>{const i=new Image();i.onload=()=>res(bake(i,620));i.onerror=()=>res(null);i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+ catch(e){return null}}
+function vl(){const L={'English':'en','Roman Urdu':'ur','Hindi':'hi'}[$('l').value]||'en',v=window.speechSynthesis?speechSynthesis.getVoices().slice():[];
+ v.sort((p,q)=>(q.lang.startsWith(L)?1:0)-(p.lang.startsWith(L)?1:0));VL=v;const sel=$('vsel');sel.textContent='';
+ v.forEach((o,i)=>{const e=document.createElement('option');e.value=i;e.textContent=o.name+' ('+o.lang+')';sel.appendChild(e)})}
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=vl;vl();$('l').addEventListener('change',vl);
+$('sp').onclick=()=>{
+ if(!CP||!window.speechSynthesis){$('st').textContent='Pehle Video banao dabayein. Is browser mein awaaz available nahi ho to doosra browser try karein.';return}
+ const sy=speechSynthesis;sy.cancel();cv.style.display='block';$('pv').style.display='none';
+ let j=0,base=0,t0=0,run=true;
+ const nx=()=>{if(j>=CP.length){run=false;draw(TOTAL-.4);return}
+  const c=CP[j],u=new SpeechSynthesisUtterance(c.c),v=VL[+$('vsel').value];u.rate=+$('rt').value||1;if(v){u.voice=v;u.lang=v.lang}
+  let done=false;const end=()=>{if(done)return;done=true;j++;nx()};u.onend=end;u.onerror=end;base=c.t0;t0=performance.now();sy.speak(u)};
+ nx();
+ let lf=0;const f=now=>{if(!run)return;if(now-lf<30){requestAnimationFrame(f);return}lf=now;const c=CP[Math.min(j,CP.length-1)];draw(Math.min(base+(performance.now()-t0)/1000,c.t0+c.d-.02));requestAnimationFrame(f)};requestAnimationFrame(f)};
+async function bounds(f,E){
+ try{const ac=new AudioContext(),b=await ac.decodeAudioData(await f.arrayBuffer());ac.close();
+  const d=b.getChannelData(0),w=Math.floor(b.sampleRate*.02),L=[];
+  for(let i=0;i+w<=d.length;i+=w){let s=0;for(let j=i;j<i+w;j++)s+=d[j]*d[j];L.push(Math.sqrt(s/w))}
+  let mx=0;L.forEach(v=>{if(v>mx)mx=v});const th=mx*.05,P=[];let z=L.length-1;while(z>0&&L[z]<=th)z--;
+  for(let i=L.findIndex(v=>v>th);i<z;){if(L[i]<=th){let j=i;while(j<z&&L[j]<=th)j++;if((j-i)*.02>=.3)P.push({t:(i+j)/2*.02,l:j-i});i=j}else i++}
+  const tot=b.duration,R=[];let prev=0;
+  E.forEach(e=>{let bt=e,bs=-9;P.forEach(p=>{const sc=p.l*.02-Math.abs(p.t-e)*.15;if(Math.abs(p.t-e)<=Math.max(3,tot*.06)&&p.t>prev+1&&sc>bs){bs=sc;bt=p.t}});R.push(bt);prev=bt});
+  return [0].concat(R,[tot])}
+ catch(e){return null}}
+async function gen(a,b,lang){
+ const sample=await Promise.resolve(SAMPLE);if(!sample)throw {code:'none'};
+ const P=`You are a tech reviewer. Compare the phones "${a}" and "${b}" using your best knowledge (mark uncertain numbers with ~). Reply with ONLY JSON, no markdown:
+{"nameA":"short name","nameB":"short name","intro":["caption","caption"],"sections":[{"title":"...","rows":[["A text","B text",1]],"captions":["..."]}]}
+Sections in this order: Performance, RAM & Storage, Display, Cameras, Battery, Design & Extras, Current Prices, Final Decision.
+Rules: 2 to 4 rows per section; cell text max 24 characters; the third value is 1 if A is better, 2 if B is better, 0 if equal or unknown. Current Prices in US dollars, approximate. Final Decision rows list a strength of one phone: ["strength of A","",1] or ["","strength of B",2]. Exactly 2 captions per section (3 for Final Decision); intro has 2 captions; each caption max 14 words, spoken style like a short-video reviewer. Caption language: ${lang}.`;
+ return sample.json(P)}
+$('go').onclick=async()=>{
+ const a=$('a').value.trim(),b=$('b').value.trim(),st=$('st'),go=$('go');
+ if(!a||!b){st.textContent='Pehle dono phone ke naam likhein.';return}
+ go.disabled=true;$('dl').hidden=true;$('pv').style.display='none';
+ try{
+  st.textContent='AI specs aur captions bana raha hai…';
+  const key=a+'|'+b+'|'+$('l').value,same=lastD&&lastKey===key;
+  const d=same?lastD:await gen(a,b,$('l').value);lastKey=key;lastD=d;
+  if(!same){st.textContent='Phone ki tasveerein ban rahi hain…';[auto.a,auto.b]=await Promise.all([img.a?null:autoImg(d.nameA||a),img.b?null:autoImg(d.nameB||b)])}
+  if(!d||!Array.isArray(d.sections)||!d.sections.length)throw {code:'bad'};
+  D={h:$('h').value.trim()||'@techfarq',nameA:d.nameA||a,nameB:d.nameB||b,intro:d.intro||[a+' vs '+b]};
+  S=[{title:'',rows:[],caps:D.intro}].concat(d.sections.map(s=>({title:String(s.title||''),rows:(s.rows||[]).slice(0,5),caps:s.captions&&s.captions.length?s.captions:['']})));
+  $('sc').value=S.map(s=>s.caps.join(' ')).join('\n\n');
+  $('vp').value='Friendly, energetic tech reviewer voice, clear and confident, medium-fast pace like a Reels or TikTok phone comparison video, light smile in the voice, natural short pauses between sentences. Language: '+$('l').value.replace('Roman Urdu','Urdu')+'.';
+  $('vo').open=true;
+  const wc=c=>Math.max(3,String(c).split(' ').length),sw=S.reduce((n,s)=>n+s.caps.reduce((m,c)=>m+wc(c),0),0),af=$('au').files[0];
+  let A=null;
+  if(af){A=new Audio(URL.createObjectURL(af));await new Promise((r,j)=>{A.onloadedmetadata=r;A.onerror=j})}
+  const k=A&&isFinite(A.duration)?(A.duration-.3)/sw:.42;
+  let t=0;S.forEach(s=>{s.t0=t;s.dur=s.caps.reduce((m,c)=>m+wc(c),0)*k;t+=s.dur});if(af){const bd=await bounds(af,S.slice(1).map(s=>s.t0));if(bd){S.forEach((s,i)=>{s.t0=bd[i];s.dur=bd[i+1]-bd[i]});t=bd[S.length]}}TOTAL=t+1;LC={};CP=[];S.forEach(s=>s.caps.forEach((c,i)=>CP.push({c,t0:s.t0+i*s.dur/s.caps.length,d:s.dur/s.caps.length})));
+  cv.style.display='block';draw(0);
+  const mt=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  ext=mt.startsWith('video/mp4')?'mp4':'webm';
+  const vs=cv.captureStream(30);let ac;
+  if(A){ac=new AudioContext();await ac.resume();const dn=ac.createMediaStreamDestination();ac.createMediaElementSource(A).connect(dn);dn.stream.getAudioTracks().forEach(tr=>vs.addTrack(tr))}
+  const rec=new MediaRecorder(vs,{mimeType:mt,videoBitsPerSecond:3e6}),ch=[];
+  rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  const done=new Promise(r=>rec.onstop=r);rec.start();
+  if(A)A.play();const t0=performance.now();
+  await new Promise(res=>{let lf=0,lr=-1;const f=now=>{const s=(now-t0)/1000;if(now-lf<30&&s<TOTAL){requestAnimationFrame(f);return}lf=now;draw(Math.min(s,TOTAL));if(Math.round(s)!==lr&&(lr=Math.round(s),1))st.textContent='Video ban rahi hai… '+Math.round(Math.min(s,TOTAL))+' / '+Math.round(TOTAL)+' second. Screen on rakhein.';s<TOTAL?requestAnimationFrame(f):res()};requestAnimationFrame(f)});
+  rec.stop();await done;if(A)A.pause();if(ac)ac.close();
+  blob=new Blob(ch,{type:mt.split(';')[0]});
+  cv.style.display='none';const v=$('pv');v.src=URL.createObjectURL(blob);v.style.display='block';
+  $('dl').hidden=false;st.textContent='Video tayyar hai. Neeche se download karein.';
+ }catch(e){
+  st.textContent=e.code==='nokey'?'Pehle "Aur options" mein apni API key daalein.':e.code==='badkey'?'API key sahi nahi hai.':e.code==='net'?'Internet check karein.':e.code==='rate_limited'?'Thori der baad dobara koshish karein.':'Kuch masla aa gaya. Dobara "Video banao" dabayein.';
+  cv.style.display='none'}
+ go.disabled=false};
+$('dl').onclick=async()=>{
+ try{const d=await Promise.resolve({save:saveVideo});if(!d){$('st').textContent='Is jagah download nahi ho sakta. Video par long-press karke save karein.';return}
+  await d.save({filename:($('a').value+' vs '+$('b').value).replace(/[^\w ]+/g,'').trim().replace(/ +/g,'-')+'.'+ext,data:blob});
+ }catch(e){$('st').textContent='Download nahi hua. Dobara koshish karein.'}};
+</script></body></html>
